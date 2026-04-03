@@ -3,13 +3,17 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Excel Data Cleaner API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: files
+    description: File upload and management
+  - name: cleaning
+    description: Data cleaning operations
 paths:
   /healthz:
     get:
@@ -24,6 +28,188 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /files/upload:
+    post:
+      operationId: uploadFile
+      tags: [files]
+      summary: Upload an Excel or CSV file
+      description: Upload an Excel (.xlsx, .xls) or CSV file for processing
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+              required:
+                - file
+      responses:
+        "200":
+          description: File uploaded successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FileUploadResult"
+        "400":
+          description: Invalid file
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /files/{fileId}:
+    get:
+      operationId: getFileData
+      tags: [files]
+      summary: Get file data and preview
+      parameters:
+        - name: fileId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 100
+      responses:
+        "200":
+          description: File data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FileData"
+        "404":
+          description: File not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /files/{fileId}/stats:
+    get:
+      operationId: getFileStats
+      tags: [files]
+      summary: Get column statistics and data quality info
+      parameters:
+        - name: fileId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: File statistics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FileStats"
+        "404":
+          description: File not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /files/{fileId}/clean:
+    post:
+      operationId: cleanFile
+      tags: [cleaning]
+      summary: Apply cleaning operations to the file
+      parameters:
+        - name: fileId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CleaningConfig"
+      responses:
+        "200":
+          description: Cleaned data preview
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CleanResult"
+        "404":
+          description: File not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /files/{fileId}/export:
+    post:
+      operationId: exportFile
+      tags: [cleaning]
+      summary: Export cleaned file
+      parameters:
+        - name: fileId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExportConfig"
+      responses:
+        "200":
+          description: Download URL for exported file
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExportResult"
+        "404":
+          description: File not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /files/{fileId}/download:
+    get:
+      operationId: downloadFile
+      tags: [files]
+      summary: Download the exported file
+      parameters:
+        - name: fileId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: token
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: File download
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +220,241 @@ components:
       required:
         - status
 
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+        message:
+          type: string
+      required:
+        - error
+        - message
+
+    FileUploadResult:
+      type: object
+      properties:
+        fileId:
+          type: string
+        fileName:
+          type: string
+        fileSize:
+          type: integer
+        rowCount:
+          type: integer
+        columnCount:
+          type: integer
+        columns:
+          type: array
+          items:
+            type: string
+        sheets:
+          type: array
+          items:
+            type: string
+        selectedSheet:
+          type: string
+      required:
+        - fileId
+        - fileName
+        - fileSize
+        - rowCount
+        - columnCount
+        - columns
+        - sheets
+        - selectedSheet
+
+    ColumnInfo:
+      type: object
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+          enum: [text, number, date, boolean, mixed]
+        nullCount:
+          type: integer
+        distinctCount:
+          type: integer
+        duplicateCount:
+          type: integer
+        nullPercent:
+          type: number
+        sample:
+          type: array
+          items: {}
+      required:
+        - name
+        - type
+        - nullCount
+        - distinctCount
+        - duplicateCount
+        - nullPercent
+        - sample
+
+    FileData:
+      type: object
+      properties:
+        fileId:
+          type: string
+        fileName:
+          type: string
+        columns:
+          type: array
+          items:
+            type: string
+        rows:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        totalRows:
+          type: integer
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        totalPages:
+          type: integer
+      required:
+        - fileId
+        - fileName
+        - columns
+        - rows
+        - totalRows
+        - page
+        - pageSize
+        - totalPages
+
+    FileStats:
+      type: object
+      properties:
+        fileId:
+          type: string
+        fileName:
+          type: string
+        totalRows:
+          type: integer
+        totalColumns:
+          type: integer
+        duplicateRows:
+          type: integer
+        emptyRows:
+          type: integer
+        columns:
+          type: array
+          items:
+            $ref: "#/components/schemas/ColumnInfo"
+        qualityScore:
+          type: number
+          description: Data quality score 0-100
+      required:
+        - fileId
+        - fileName
+        - totalRows
+        - totalColumns
+        - duplicateRows
+        - emptyRows
+        - columns
+        - qualityScore
+
+    CleaningOperation:
+      type: object
+      properties:
+        type:
+          type: string
+          enum:
+            - remove_duplicates
+            - fill_nulls
+            - remove_empty_rows
+            - trim_whitespace
+            - normalize_case
+            - remove_columns
+            - rename_column
+            - filter_rows
+            - replace_values
+            - format_dates
+        options:
+          type: object
+          additionalProperties: true
+      required:
+        - type
+
+    CleaningConfig:
+      type: object
+      properties:
+        operations:
+          type: array
+          items:
+            $ref: "#/components/schemas/CleaningOperation"
+        previewOnly:
+          type: boolean
+          default: true
+      required:
+        - operations
+
+    CleanResult:
+      type: object
+      properties:
+        fileId:
+          type: string
+        operationsApplied:
+          type: integer
+        rowsBefore:
+          type: integer
+        rowsAfter:
+          type: integer
+        rowsRemoved:
+          type: integer
+        changesSummary:
+          type: array
+          items:
+            type: string
+        preview:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        columns:
+          type: array
+          items:
+            type: string
+        cleanedFileId:
+          type: string
+      required:
+        - fileId
+        - operationsApplied
+        - rowsBefore
+        - rowsAfter
+        - rowsRemoved
+        - changesSummary
+        - preview
+        - columns
+
+    ExportConfig:
+      type: object
+      properties:
+        cleanedFileId:
+          type: string
+        format:
+          type: string
+          enum: [xlsx, csv]
+          default: xlsx
+        fileName:
+          type: string
+      required:
+        - format
+
+    ExportResult:
+      type: object
+      properties:
+        downloadUrl:
+          type: string
+        fileName:
+          type: string
+        token:
+          type: string
+      required:
+        - downloadUrl
+        - fileName
+        - token
